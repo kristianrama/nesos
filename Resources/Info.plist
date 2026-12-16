@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.kristianrama.nesos</string>
+    <key>CFBundleName</key>
+    <string>Nesos</string>
+    <key>CFBundleDisplayName</key>
+    <string>Nesos</string>
+    <key>CFBundleExecutable</key>
+    <string>Nesos</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.4.0</string>
+    <key>CFBundleVersion</key>
+    <string>5</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Nesos legge il brano in riproduzione da Musica e Spotify e ne controlla play/pausa e brani.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Nesos mostra i tuoi prossimi eventi nel notch. Sola lettura, nulla lascia il Mac.</string>
+    <key>NSLocationUsageDescription</key>
+    <string>Nesos usa la posizione approssimativa (circa 1 km) per il meteo.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Nesos usa la posizione approssimativa (circa 1 km) per il meteo.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Nesos riconosce l'apertura della custodia delle AirPods vicine e ne mostra le batterie.</string>
+</dict>
+</plist>
