@@ -92,7 +92,7 @@ final class NotchWindowController {
         if inside {
             if hoverSince == nil { hoverSince = Date() }
             // piccolo ritardo: evita aperture accidentali passando verso la barra dei menu
-            if !model.isHovering, let since = hoverSince, Date().timeIntervalSince(since) > 0.12 {
+            if !model.isHovering, let since = hoverSince, Date().timeIntervalSince(since) > Prefs.double("hoverDelay", 0.12) {
                 model.setHover(true)
             }
         } else {

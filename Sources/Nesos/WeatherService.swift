@@ -72,19 +72,8 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
 
     override init() {
         super.init()
-        let d = UserDefaults.standard
-        if d.object(forKey: "weatherLat") != nil, d.object(forKey: "weatherLon") != nil {
-            usesFixedPlace = true
-            coordinate = CLLocationCoordinate2D(latitude: d.double(forKey: "weatherLat"),
-                                                longitude: d.double(forKey: "weatherLon"))
-            place = d.string(forKey: "weatherPlace") ?? ""
-            refresh()
-        } else {
-            manager.delegate = self
-            manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
-            manager.requestWhenInUseAuthorization()
-            manager.requestLocation()
-        }
+        manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+        reconfigure()
 
         let t = Timer(timeInterval: 30 * 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -94,6 +83,24 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
+    }
+
+    /// Legge di nuovo la scelta posizione automatica / città fissa (Impostazioni › Meteo).
+    func reconfigure() {
+        let d = UserDefaults.standard
+        if d.object(forKey: "weatherLat") != nil, d.object(forKey: "weatherLon") != nil {
+            usesFixedPlace = true
+            manager.delegate = nil
+            coordinate = CLLocationCoordinate2D(latitude: d.double(forKey: "weatherLat"),
+                                                longitude: d.double(forKey: "weatherLon"))
+            place = d.string(forKey: "weatherPlace") ?? ""
+            refresh()
+        } else {
+            usesFixedPlace = false
+            manager.delegate = self
+            manager.requestWhenInUseAuthorization()
+            manager.requestLocation()
+        }
     }
 
     // MARK: CLLocationManagerDelegate (richiamato sul main thread)

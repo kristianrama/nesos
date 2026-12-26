@@ -18,8 +18,8 @@ final class ProximityScanner: NSObject, ObservableObject, CBCentralManagerDelega
     private var central: CBCentralManager?
     private var lastSeenClose: Date?
     private var loggedFirstAd = false
-    /// Soglia di vicinanza: circa mezzo metro. Più alta (es. -45) = più severa.
-    private let rssiThreshold = -52
+    /// Soglia di vicinanza (Impostazioni › AirPods): -45 ≈ 30 cm, -52 ≈ 50 cm, -60 ≈ 1 m.
+    private var rssiThreshold: Int { Prefs.int("caseDistance", -52) }
     /// Dopo quanto tempo senza segnale una nuova comparsa conta come "custodia aperta".
     private let absence: TimeInterval = 60
 

@@ -15,6 +15,9 @@ enum NesosApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: NotchWindowController?
+    private var updater: Updater?
+    private var settings: SettingsWindowController?
+    private let statusItem = StatusItemController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
@@ -22,6 +25,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let c = NotchWindowController()
         c.show()
         controller = c
+
+        let up = Updater()
+        updater = up
+        let store = SettingsStore()
+        store.model = c.model
+        let win = SettingsWindowController(store: store, hud: c.model.hud, updater: up)
+        settings = win
+
+        statusItem.model = c.model
+        statusItem.openSettings = { [weak self] in self?.settings?.show() }
+        statusItem.checkUpdates = { [weak self] in self?.updater?.check(interactive: true) }
+        statusItem.setVisible(Prefs.bool("statusItem", true))
+        store.onStatusItemChange = { [weak self] visible in self?.statusItem.setVisible(visible) }
+
+        NotificationCenter.default.addObserver(forName: .nesosOpenSettings, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.settings?.show() }
+        }
 
         // Monitor collegati/scollegati, risoluzione cambiata, ecc.
         NotificationCenter.default.addObserver(
@@ -43,5 +63,13 @@ enum LoginItem {
         } catch {
             Log.write("login item error: \(error)")
         }
+    }
+}
+
+extension AppDelegate {
+    /// Se l'icona nella barra dei menu è nascosta, riaprire Nesos dal Finder apre le Impostazioni.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        settings?.show()
+        return true
     }
 }

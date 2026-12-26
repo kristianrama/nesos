@@ -10,14 +10,33 @@ struct IslandView: View {
         let accent = model.nowPlaying.accent
         let shape = NotchShape(ear: model.ear, bottomRadius: model.bottomRadius)
 
-        ZStack(alignment: .top) {
-            shape.fill(Color.black)
+        let glass = mode == .expanded
+        let notchH = model.notchSize.height
+        let h = max(model.size.height, 1)
+        let solidEnd = min(1, (notchH + 18) / h)
+        let fadeEnd = max(solidEnd + 0.05, 0.5)   // da metà in giù solo vetro
+        let glassTint = min(0.5, max(0, UserDefaults.standard.object(forKey: "glassTint") as? Double ?? 0.22))
 
-            // Alone colorato preso dalla copertina, solo da espansa
-            if mode == .expanded && model.nowPlaying.track != nil {
-                RadialGradient(colors: [accent.opacity(0.32), accent.opacity(0)],
-                               center: UnitPoint(x: 0.12, y: 0.85),
-                               startRadius: 0, endRadius: 300)
+        ZStack(alignment: .top) {
+            // Nero pieno da compatta; da espansa il nero sfuma in vetro (Liquid Glass)
+            if glass {
+                GlassLayer(shape: shape)
+                    .transition(.opacity)
+            }
+            LinearGradient(stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black, location: glass ? solidEnd : 1),
+                .init(color: .black.opacity(glass ? 0 : 1), location: glass ? fadeEnd : 1),
+                .init(color: .black.opacity(glass ? 0 : 1), location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+
+            if glass {
+                // Arancione Golden Gate solo sul fondo: sale dal bordo e svanisce
+                // prima del centro, che resta vetro trasparente
+                LinearGradient(stops: [
+                    .init(color: Color.goldenGate.opacity(0), location: 0.80),
+                    .init(color: Color.goldenGate.opacity(glassTint), location: 1)
+                ], startPoint: .top, endPoint: .bottom)
                     .transition(.opacity)
             }
 
@@ -31,6 +50,16 @@ struct IslandView: View {
                     CompactChargingView(battery: model.battery, height: model.notchSize.height)
                 case .event:
                     CompactEventView(calendar: model.calendar, height: model.notchSize.height)
+                case .hud:
+                    if let state = model.hud.current {
+                        HUDView(state: state, notchHeight: model.notchSize.height)
+                    }
+                case .timer:
+                    CompactTimerView(timer: model.timer, height: model.notchSize.height)
+                case .timerAlert:
+                    TimerAlertView(text: model.timer.alert ?? "",
+                                   color: model.timer.phase?.color ?? .white,
+                                   notchHeight: model.notchSize.height)
                 case .device:
                     if let info = model.audio.banner {
                         DeviceBannerView(audio: model.audio, info: info, notchHeight: model.notchSize.height)
@@ -40,6 +69,8 @@ struct IslandView: View {
                 }
             }
             .padding(.horizontal, model.ear)
+            // Sul vetro testi e icone hanno un'ombra leggera per staccarsi dallo sfondo
+            .shadow(color: .black.opacity(glass ? 0.55 : 0), radius: 2.5, x: 0, y: 1)
             .id(mode)
             .transition(AnyTransition.asymmetric(
                 insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.9, anchor: .top)),
@@ -47,15 +78,45 @@ struct IslandView: View {
         }
         .frame(width: model.size.width, height: model.size.height)
         .clipShape(shape)
+        .overlay(
+            // Filo di luce solo sul bordo in basso, dove l'isola è già vetro
+            shape.stroke(Color.white.opacity(0.55), lineWidth: 1.5)
+                .mask(LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .clear, location: fadeEnd * 0.8),
+                    .init(color: .black, location: 1)
+                ], startPoint: .top, endPoint: .bottom))
+                .opacity(glass ? 1 : 0)
+                .allowsHitTesting(false)
+        )
         .background(
-            shape.fill(Color.black)
-                .shadow(color: .black.opacity(mode == .expanded ? 0.55 : 0), radius: 22, y: 10)
+            // Da espansa niente nero sotto: coprirebbe il vetro
+            shape.fill(Color.black.opacity(glass ? 0 : 1))
         )
         .animation(.spring(response: 0.45, dampingFraction: 0.74), value: mode)
         .animation(.easeInOut(duration: 0.6), value: accent)
         .contextMenu {
             Button(LoginItem.isEnabled ? "✓ Avvia al login" : "Avvia al login") { LoginItem.toggle() }
             Button("Richiedi accesso alla musica") { model.nowPlaying.requestAccessManually() }
+            Button("Impostazioni…") {
+                NotificationCenter.default.post(name: .nesosOpenSettings, object: nil)
+            }
+            Divider()
+            Menu("Timer") {
+                Button("Pomodoro (25 + 5)") { model.timer.startPomodoro() }
+                Divider()
+                ForEach([5, 10, 15, 30, 45, 60], id: \.self) { m in
+                    Button("\(m) minuti") { model.timer.startTimer(minutes: m) }
+                }
+                if model.timer.isActive {
+                    Divider()
+                    Button(model.timer.isPaused ? "Riprendi" : "Pausa") { model.timer.togglePause() }
+                    Button("Ferma timer") { model.timer.stop() }
+                }
+            }
+            Button(BrowserMedia.isOn ? "✓ Musica dai browser (YouTube, SoundCloud)" : "Musica dai browser (YouTube, SoundCloud)") {
+                BrowserMedia.isOn.toggle()
+            }
             Button(model.proximity.enabled ? "✓ Animazione apertura custodia AirPods" : "Animazione apertura custodia AirPods") {
                 model.proximity.setEnabled(!model.proximity.enabled)
             }
@@ -67,6 +128,74 @@ struct IslandView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
     }
+}
+
+// MARK: - Colori
+
+extension Color {
+    /// Colore di evidenziazione scelto in Impostazioni di Sistema > Aspetto
+    static var system: Color { Color(nsColor: .controlAccentColor) }
+    /// International Orange del Golden Gate
+    static let goldenGate = Color(red: 0.94, green: 0.33, blue: 0.16)
+}
+
+// MARK: - Vetro
+
+/// Materiale di sistema che sfoca quello che c'è dietro la finestra.
+/// `.active` fisso: il pannello non diventa mai finestra principale e senza
+/// questo il materiale si spegnerebbe in grigio piatto.
+/// Regolabile senza ricompilare:
+///   glassStyle   0 = Liquid Glass chiaro, 1 = Liquid Glass normale,
+///                2 = materiale HUD, 3 = materiale schermo intero
+///   glassOpacity da 0 (invisibile) a 1 (pieno)
+struct GlassLayer: View {
+    let shape: NotchShape
+
+    var body: some View {
+        let d = UserDefaults.standard
+        let style = d.object(forKey: "glassStyle") as? Int ?? 0
+        let alpha = min(1, max(0, d.object(forKey: "glassOpacity") as? Double ?? 0.6))
+        Group {
+            if style <= 1 {
+                SystemGlass(shape: shape, clear: style == 0)
+            } else {
+                GlassBackdrop(material: style == 3 ? .fullScreenUI : .hudWindow)
+            }
+        }
+        .opacity(alpha)
+    }
+}
+
+struct SystemGlass: View {
+    let shape: NotchShape
+    let clear: Bool
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            if clear {
+                Color.clear.glassEffect(Glass.clear, in: shape)
+            } else {
+                Color.clear.glassEffect(Glass.regular, in: shape)
+            }
+        } else {
+            GlassBackdrop(material: .hudWindow)
+        }
+    }
+}
+
+struct GlassBackdrop: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .hudWindow
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = material
+        v.blendingMode = .behindWindow
+        v.state = .active
+        v.isEmphasized = false
+        return v
+    }
+
+    func updateNSView(_ v: NSVisualEffectView, context: Context) {}
 }
 
 // MARK: - Forma
@@ -262,9 +391,13 @@ struct ExpandedView: View {
         VStack(spacing: 10) {
             // Riga superiore: occupa la fascia ai lati del notch fisico
             HStack {
-                TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                    Text(ctx.date, format: .dateTime.weekday(.wide).day().month(.wide))
-                        .lineLimit(1)
+                if model.timer.isActive {
+                    TimerChip(timer: model.timer, hover: model.hover)
+                } else {
+                    TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                        Text(ctx.date, format: .dateTime.weekday(.wide).day().month(.wide))
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: model.notchSize.width + 16)
                 BatteryBadge(battery: model.battery)
@@ -284,7 +417,7 @@ struct ExpandedView: View {
                             model.nowPlaying.send(cmd)
                         }
                     } else {
-                        IdleCard(note: model.nowPlaying.permissionNote)
+                        IdleCard(note: model.nowPlaying.permissionNote, timer: model.timer)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -296,7 +429,7 @@ struct ExpandedView: View {
 
                 InfoColumn(weather: model.weather,
                            calendar: model.calendar,
-                           accent: model.nowPlaying.track == nil ? .white : model.nowPlaying.accent)
+                           accent: Color.system)
             }
             .frame(maxHeight: .infinity)
         }
@@ -340,12 +473,20 @@ struct NowPlayingCard: View {
 
                 ProgressRow(track: track, accent: accent)
 
-                HStack(spacing: 26) {
+                HStack(spacing: 12) {
+                    if !track.player.isBrowser {
+                        ControlButton("shuffle", id: "shuffle", size: 13, hover: hover,
+                                      active: track.shuffle, tint: accent) { onCommand(.toggleShuffle) }
+                    }
                     ControlButton("backward.fill", id: "prev", hover: hover) { onCommand(.previous) }
                     ControlButton(track.isPlaying ? "pause.fill" : "play.fill", id: "play", size: 22, hover: hover) {
                         onCommand(.playPause)
                     }
                     ControlButton("forward.fill", id: "next", hover: hover) { onCommand(.next) }
+                    if !track.player.isBrowser {
+                        ControlButton(track.repeatMode == .one ? "repeat.1" : "repeat", id: "repeat", size: 13, hover: hover,
+                                      active: track.repeatMode != .off, tint: accent) { onCommand(.cycleRepeat) }
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -355,36 +496,43 @@ struct NowPlayingCard: View {
 
 struct IdleCard: View {
     let note: String?
+    @ObservedObject var timer: FocusTimer
 
     var body: some View {
         HStack(alignment: .center, spacing: 22) {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                Text(ctx.date, format: .dateTime.hour().minute())
-                    .font(.system(size: 50, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .foregroundStyle(LinearGradient(colors: [.white, .white.opacity(0.65)],
-                                                    startPoint: .top, endPoint: .bottom))
+                if timer.isActive {
+                    BigTimer(timer: timer, now: ctx.date)
+                } else {
+                    Text(ctx.date, format: .dateTime.hour().minute())
+                        .font(.system(size: 50, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .foregroundStyle(LinearGradient(colors: [.white, .white.opacity(0.65)],
+                                                        startPoint: .top, endPoint: .bottom))
+                }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Label("Niente in riproduzione", systemImage: "music.note")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.5))
-                Button {
-                    NSWorkspace.shared.openApplication(
-                        at: URL(fileURLWithPath: "/System/Applications/Music.app"),
-                        configuration: NSWorkspace.OpenConfiguration(),
-                        completionHandler: nil)
-                } label: {
-                    Label("Apri Musica", systemImage: "play.circle.fill")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Capsule().fill(Color.white.opacity(0.12)))
-                        .contentShape(Capsule())
+                if timer.isActive {
+                    HStack(spacing: 8) {
+                        PillButton(timer.isPaused ? "Riprendi" : "Pausa",
+                                   symbol: timer.isPaused ? "play.fill" : "pause.fill") { timer.togglePause() }
+                        PillButton("Ferma", symbol: "stop.fill") { timer.stop() }
+                    }
+                } else {
+                    Label("Niente in riproduzione", systemImage: "music.note")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color.white.opacity(0.5))
+                    HStack(spacing: 8) {
+                        PillButton("Apri Musica", symbol: "play.circle.fill") {
+                            NSWorkspace.shared.openApplication(
+                                at: URL(fileURLWithPath: "/System/Applications/Music.app"),
+                                configuration: NSWorkspace.OpenConfiguration(),
+                                completionHandler: nil)
+                        }
+                        PillButton("Focus 25′", symbol: "brain.head.profile") { timer.startPomodoro() }
+                    }
                 }
-                .buttonStyle(PressScaleStyle())
                 if let note {
                     Text(note)
                         .font(.system(size: 10))
@@ -393,6 +541,211 @@ struct IdleCard: View {
                 }
             }
             Spacer(minLength: 0)
+        }
+    }
+}
+
+struct PillButton: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+
+    init(_ title: String, symbol: String, action: @escaping () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Color.white.opacity(0.12)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle())
+    }
+}
+
+// MARK: - HUD volume e luminosità
+
+struct HUDView: View {
+    let state: HUDController.State
+    let notchHeight: CGFloat
+
+    private var symbol: String {
+        switch state.kind {
+        case .mute: return "speaker.slash.fill"
+        case .brightness: return "sun.max.fill"
+        case .volume:
+            if state.level < 0.01 { return "speaker.fill" }
+            if state.level < 0.34 { return "speaker.wave.1.fill" }
+            if state.level < 0.67 { return "speaker.wave.2.fill" }
+            return "speaker.wave.3.fill"
+        }
+    }
+
+    private var tint: Color {
+        switch state.kind {
+        case .brightness: return Color(red: 0.98, green: 0.75, blue: 0.14)
+        case .mute: return Color.white.opacity(0.45)
+        case .volume: return Color.white
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: notchHeight)
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 24)
+                    .contentTransition(.symbolEffect(.replace))
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.16))
+                        Capsule()
+                            .fill(state.kind == .brightness ? tint : Color.white)
+                            .frame(width: g.size.width * CGFloat(state.kind == .mute ? 0 : state.level))
+                            .animation(.spring(response: 0.25, dampingFraction: 0.85), value: state.level)
+                    }
+                }
+                .frame(height: 6)
+                Text(state.kind == .mute ? "Muto" : "\(Int((state.level * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(state.kind == .mute ? Color.white.opacity(0.5) : Color.white)
+                    .frame(width: 40, alignment: .trailing)
+            }
+            .padding(.horizontal, 18)
+            .frame(maxHeight: .infinity)
+        }
+    }
+}
+
+// MARK: - Timer
+
+struct ProgressRing: View {
+    let progress: Double
+    let color: Color
+    var lineWidth: CGFloat = 3
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(color.opacity(0.22), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: max(0.001, min(1, progress)))
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+    }
+}
+
+struct BigTimer: View {
+    @ObservedObject var timer: FocusTimer
+    let now: Date
+
+    var body: some View {
+        let color = timer.phase?.color ?? .white
+        HStack(spacing: 14) {
+            ProgressRing(progress: timer.progress(at: now), color: color, lineWidth: 5)
+                .frame(width: 46, height: 46)
+                .overlay(Image(systemName: timer.phase?.symbol ?? "timer")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(color))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(countdownString(timer.remaining(at: now)))
+                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(timer.isPaused ? Color.white.opacity(0.45) : Color.white)
+                HStack(spacing: 6) {
+                    Text(timer.isPaused ? "\(timer.phase?.rawValue ?? "") · in pausa" : (timer.phase?.rawValue ?? ""))
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(color)
+                    if timer.isPomodoroRunning {
+                        HStack(spacing: 3) {
+                            ForEach(0..<4, id: \.self) { i in
+                                Circle()
+                                    .fill(i < timer.completedFocus % 4 ? color : Color.white.opacity(0.2))
+                                    .frame(width: 5, height: 5)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct CompactTimerView: View {
+    @ObservedObject var timer: FocusTimer
+    let height: CGFloat
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let color = timer.phase?.color ?? .white
+            HStack {
+                ProgressRing(progress: timer.progress(at: ctx.date), color: color, lineWidth: 2.5)
+                    .frame(width: 16, height: 16)
+                Spacer(minLength: 0)
+                Text(countdownString(timer.remaining(at: ctx.date)))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(timer.isPaused ? Color.white.opacity(0.45) : color)
+            }
+            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .padding(.horizontal, 10)
+            .frame(height: height)
+        }
+    }
+}
+
+struct TimerChip: View {
+    @ObservedObject var timer: FocusTimer
+    @ObservedObject var hover: HoverState
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let color = timer.phase?.color ?? .white
+            HStack(spacing: 6) {
+                ProgressRing(progress: timer.progress(at: ctx.date), color: color, lineWidth: 2)
+                    .frame(width: 12, height: 12)
+                Text("\(timer.phase?.rawValue ?? "") · \(countdownString(timer.remaining(at: ctx.date)))")
+                    .monospacedDigit()
+                    .foregroundStyle(color)
+                    .lineLimit(1)
+                ControlButton(timer.isPaused ? "play.fill" : "pause.fill", id: "tpause", size: 9,
+                              box: CGSize(width: 20, height: 20), hover: hover) { timer.togglePause() }
+                ControlButton("xmark", id: "tstop", size: 9,
+                              box: CGSize(width: 20, height: 20), hover: hover) { timer.stop() }
+            }
+        }
+    }
+}
+
+struct TimerAlertView: View {
+    let text: String
+    let color: Color
+    let notchHeight: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: notchHeight)
+            HStack(spacing: 10) {
+                Image(systemName: "bell.fill")
+                    .symbolEffect(.bounce, value: text)
+                Text(text)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(color)
+            .frame(maxHeight: .infinity)
         }
     }
 }
@@ -417,20 +770,20 @@ struct InfoColumn: View {
 
     @ViewBuilder private var weatherRow: some View {
         if let w = weather.current {
-            HStack(spacing: 8) {
+            HStack(spacing: 9) {
                 Image(systemName: w.symbol)
                     .symbolRenderingMode(.multicolor)
-                    .font(.system(size: 20))
-                    .frame(width: 26)
+                    .font(.system(size: 24))
+                    .frame(width: 30)
                 Text("\(Int(w.temperature.rounded()))°")
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
                     .foregroundStyle(Color.white)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(weather.place.isEmpty ? w.label : weather.place)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color.white.opacity(0.85))
                     Text("\(w.label) · \(Int(w.low.rounded()))°/\(Int(w.high.rounded()))°")
-                        .font(.system(size: 10, design: .rounded))
+                        .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(Color.white.opacity(0.5))
                 }
                 .lineLimit(1)
@@ -477,25 +830,26 @@ struct WeekStrip: View {
     let accent: Color
     let now: Date
 
+    /// Oggi al centro, grande e in grassetto nel colore di sistema; gli altri giorni
+    /// bianchi e sempre più tenui man mano che si allontanano.
     var body: some View {
         let cal = Calendar.current
         let today = cal.startOfDay(for: now)
-        let start = cal.dateInterval(of: .weekOfYear, for: today)?.start ?? today
         HStack(spacing: 0) {
-            ForEach(0..<7, id: \.self) { i in
-                let day = cal.date(byAdding: .day, value: i, to: start) ?? today
-                let isToday = cal.isDate(day, inSameDayAs: today)
-                VStack(spacing: 3) {
+            ForEach(-3...3, id: \.self) { offset in
+                let day = cal.date(byAdding: .day, value: offset, to: today) ?? today
+                let isToday = offset == 0
+                let fade = isToday ? 1.0 : max(0.18, 0.85 - 0.22 * Double(abs(offset) - 1))
+                VStack(spacing: 2) {
                     Text(day.formatted(.dateTime.weekday(.narrow)))
-                        .font(.system(size: 9, weight: .medium, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.4))
+                        .font(.system(size: 9, weight: isToday ? .bold : .medium, design: .rounded))
+                        .foregroundStyle(isToday ? accent : Color.white.opacity(fade * 0.55))
                     Text(day.formatted(.dateTime.day()))
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(isToday ? Color.black : Color.white.opacity(day < today ? 0.35 : 0.85))
-                        .frame(width: 22, height: 22)
-                        .background(Circle().fill(isToday ? accent : Color.clear))
+                        .font(.system(size: isToday ? 18 : 12, weight: isToday ? .heavy : .semibold, design: .rounded))
+                        .foregroundStyle(isToday ? accent : Color.white.opacity(fade))
+                        .frame(height: 22)
                     Circle()
-                        .fill(eventDays.contains(day) ? Color.white.opacity(0.55) : Color.clear)
+                        .fill(eventDays.contains(day) ? (isToday ? accent : Color.white.opacity(fade)) : Color.clear)
                         .frame(width: 3, height: 3)
                 }
                 .frame(maxWidth: .infinity)
@@ -609,25 +963,47 @@ struct ControlButton: View {
     let size: CGFloat
     let id: String
     @ObservedObject var hover: HoverState
+    /// nil = pulsante normale; true/false = interruttore (casuale, ripeti)
+    let active: Bool?
+    let tint: Color
     let action: () -> Void
     private var hovering: Bool { hover.id == id }
 
-    init(_ symbol: String, id: String, size: CGFloat = 15, hover: HoverState, action: @escaping () -> Void) {
+    let box: CGSize
+
+    init(_ symbol: String, id: String, size: CGFloat = 15, box: CGSize = CGSize(width: 38, height: 34),
+         hover: HoverState, active: Bool? = nil, tint: Color = .white, action: @escaping () -> Void) {
         self.symbol = symbol
         self.id = id
         self.size = size
+        self.box = box
         self.hover = hover
+        self.active = active
+        self.tint = tint
         self.action = action
+    }
+
+    private var foreground: Color {
+        switch active {
+        case .none: return .white
+        case .some(true): return tint == .white ? .white : tint
+        case .some(false): return Color.white.opacity(0.45)
+        }
+    }
+
+    private var fill: Color {
+        if active == true { return tint.opacity(0.22) }
+        return Color.white.opacity(hovering ? 0.12 : 0)
     }
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(foreground)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 38, height: 34)
-                .background(Circle().fill(Color.white.opacity(hovering ? 0.12 : 0)))
+                .frame(width: box.width, height: box.height)
+                .background(Circle().fill(fill))
                 .contentShape(Circle())
         }
         .buttonStyle(PressScaleStyle())
@@ -668,4 +1044,19 @@ struct BatteryBadge: View {
         if battery.isPluggedIn { return .green }
         return battery.level <= 20 ? .red : .white
     }
+}
+
+/// Interruttore per la musica dai browser (letto da NowPlayingService).
+enum BrowserMedia {
+    static var isOn: Bool {
+        get { UserDefaults.standard.object(forKey: "browserMedia") as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "browserMedia")
+            Log.write("musica dai browser: \(newValue ? "attiva" : "disattiva")")
+        }
+    }
+}
+
+extension Notification.Name {
+    static let nesosOpenSettings = Notification.Name("NesosOpenSettings")
 }

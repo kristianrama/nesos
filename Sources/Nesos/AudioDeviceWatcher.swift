@@ -86,6 +86,7 @@ final class AudioDeviceWatcher: ObservableObject {
 
     /// Evita doppioni: lo stesso dispositivo arriva spesso da entrambe le notifiche.
     private func announce(_ dev: AudioDeviceID) {
+        guard Prefs.bool("connectAnimation", true) else { return }
         if let last = lastAnnounced, last.id == dev, Date().timeIntervalSince(last.at) < 10 { return }
         lastAnnounced = (dev, Date())
         // Se l'animazione è appena partita (es. custodia aperta), non ripeterla per la connessione.

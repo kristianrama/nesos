@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs><linearGradient id="gl-warm" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFC48A"/><stop offset="100%" stop-color="#EC6B4B"/></linearGradient>
+<radialGradient id="gl-blobA" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFE7B8" stop-opacity="0.9"/><stop offset="100%" stop-color="#FFE7B8" stop-opacity="0"/></radialGradient>
+<radialGradient id="gl-blobB" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#C2408A" stop-opacity="0.55"/><stop offset="100%" stop-color="#C2408A" stop-opacity="0"/></radialGradient>
+<linearGradient id="gl-bezel" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.5"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.26"/></linearGradient>
+<linearGradient id="gl-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95"/><stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.18"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.45"/></linearGradient>
+<linearGradient id="gl-screen" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4656B8" stop-opacity="0.88"/><stop offset="100%" stop-color="#4E2D92" stop-opacity="0.92"/></linearGradient>
+<radialGradient id="gl-glow" cx="50%" cy="18%" r="60%"><stop offset="0%" stop-color="#FFC277"/><stop offset="45%" stop-color="#FF7E4D" stop-opacity="0.5"/><stop offset="100%" stop-color="#FF7E4D" stop-opacity="0"/></radialGradient>
+<linearGradient id="gl-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+<linearGradient id="gl-pill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2C2A3A"/><stop offset="45%" stop-color="#050508"/><stop offset="100%" stop-color="#121020"/></linearGradient>
+<linearGradient id="gl-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFE7AE"/><stop offset="100%" stop-color="#F29C3E"/></linearGradient>
+<radialGradient id="gl-dot" cx="36%" cy="30%" r="72%"><stop offset="0%" stop-color="#8CF7CB"/><stop offset="100%" stop-color="#16A06C"/></radialGradient>
+<linearGradient id="gl-base" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.78"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.32"/></linearGradient>
+<linearGradient id="gl-outer" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.75"/><stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.12"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.35"/></linearGradient>
+<clipPath id="gl-c"><rect width="512" height="512" rx="114"/></clipPath>
+<clipPath id="gl-sc"><rect x="72" y="108" width="368" height="252" rx="16"/></clipPath><filter id="gl-sh" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="12"/></filter></defs>
+<g clip-path="url(#gl-c)">
+<rect width="512" height="512" fill="url(#gl-warm)"/>
+<circle cx="400" cy="90" r="190" fill="url(#gl-blobA)"/>
+<circle cx="90" cy="470" r="220" fill="url(#gl-blobB)"/>
+<ellipse cx="256" cy="422" rx="210" ry="18" fill="#7A2440" opacity="0.4" filter="url(#gl-sh)"/>
+<rect x="56" y="92" width="400" height="284" rx="32" fill="url(#gl-bezel)"/>
+<g clip-path="url(#gl-sc)">
+<rect x="72" y="108" width="368" height="252" fill="url(#gl-screen)"/>
+<ellipse cx="256" cy="160" rx="240" ry="200" fill="url(#gl-glow)"/>
+<path d="M72 108 H440 V176 C 340 150, 180 150, 72 196 Z" fill="url(#gl-sheen)"/>
+<path d="M150 108 H362 V140 A32 32 0 0 1 330 172 H182 A32 32 0 0 1 150 140 Z" fill="url(#gl-pill)"/>
+<path d="M160 112 H352" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/>
+<path d="M150 140 A32 32 0 0 0 182 172 H330 A32 32 0 0 0 362 140" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
+<circle cx="192" cy="140" r="17" fill="url(#gl-dot)"/>
+<circle cx="187" cy="134" r="5" fill="#FFFFFF" fill-opacity="0.55"/>
+<rect x="290" y="126" width="12" height="28" rx="6" fill="url(#gl-gold)"/>
+<rect x="308" y="117" width="12" height="46" rx="6" fill="url(#gl-gold)"/>
+<rect x="326" y="128" width="12" height="24" rx="6" fill="url(#gl-gold)"/>
+</g>
+<rect x="72" y="108" width="368" height="252" rx="16" fill="none" stroke="#3A1E4E" stroke-opacity="0.35" stroke-width="3"/>
+<rect x="57.5" y="93.5" width="397" height="281" rx="30.5" fill="none" stroke="url(#gl-rim)" stroke-width="3"/>
+<path d="M22 376 H490 L476 404 A20 20 0 0 1 458 414 H54 A20 20 0 0 1 36 404 Z" fill="url(#gl-base)"/>
+<path d="M22 376 H490 L476 404 A20 20 0 0 1 458 414 H54 A20 20 0 0 1 36 404 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="2.5"/>
+<path d="M60 392 H452" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round"/>
+<path d="M204 376 H308 V380 A6 6 0 0 1 302 386 H210 A6 6 0 0 1 204 380 Z" fill="#FFFFFF" fill-opacity="0.6"/>
+</g>
+<rect x="1.5" y="1.5" width="509" height="509" rx="112.5" fill="none" stroke="url(#gl-outer)" stroke-width="3"/>
+</svg>

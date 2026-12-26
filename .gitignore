@@ -1,5 +1,7 @@
 .build/
+build.noindex/
 build/
+build.noindex/
 .DS_Store
 *.xcodeproj/
 .swiftpm/

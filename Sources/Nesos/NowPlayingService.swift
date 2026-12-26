@@ -3,15 +3,89 @@ import SwiftUI
 import CoreServices
 
 /// Nota: da macOS 15.4 il framework privato MediaRemote non è più usabile da app di terze parti,
-/// quindi leggiamo Musica e Spotify via AppleScript (permesso "Automazione", chiesto una volta).
+/// quindi leggiamo Musica, Spotify e i browser via AppleScript (permesso "Automazione", chiesto una volta).
 enum Player: String, CaseIterable {
     case spotify = "com.spotify.client"
     case music = "com.apple.Music"
+    case safari = "com.apple.Safari"
+    case chrome = "com.google.Chrome"
+    case brave = "com.brave.Browser"
+    case edge = "com.microsoft.edgemac"
 
-    var displayName: String { self == .spotify ? "Spotify" : "Musica" }
+    var displayName: String {
+        switch self {
+        case .spotify: return "Spotify"
+        case .music: return "Musica"
+        case .safari: return "Safari"
+        case .chrome: return "Chrome"
+        case .brave: return "Brave"
+        case .edge: return "Edge"
+        }
+    }
+
+    var isBrowser: Bool { self != .spotify && self != .music }
+
+    /// Siti seguiti nei browser (si leggono solo le schede con questi indirizzi).
+    static let mediaSites = ["youtube.com", "soundcloud.com"]
+
+    /// Legge il primo <video>/<audio> della pagina (quello in riproduzione, se c'è) e i metadati
+    /// Media Session. Solo apici singoli: va dentro una stringa AppleScript tra doppi apici.
+    static let readMediaJS = "(function(){var m=[].slice.call(document.querySelectorAll('video,audio'));var v=m.filter(function(e){return !e.paused;})[0]||m.filter(function(e){return e.currentTime>0;})[0];if(!v)return '';var md=navigator.mediaSession&&navigator.mediaSession.metadata;var t=md&&md.title?md.title:document.title;var a=md&&md.artist?md.artist:'';var art='';if(md&&md.artwork&&md.artwork.length){art=md.artwork[md.artwork.length-1].src;}if(!art&&location.hostname.indexOf('youtube')>=0){var id=new URLSearchParams(location.search).get('v');if(id)art='https://i.ytimg.com/vi/'+id+'/hqdefault.jpg';}var S=String.fromCharCode(31);return (v.paused?'paused':'playing')+S+t+S+a+S+location.hostname.replace('www.','')+S+(isFinite(v.duration)?v.duration:0)+S+v.currentTime+S+art;})()"
+
+    static func commandJS(_ command: NowPlayingService.Command) -> String {
+        switch command {
+        case .playPause:
+            return "(function(){var m=[].slice.call(document.querySelectorAll('video,audio'));var v=m.filter(function(e){return !e.paused;})[0]||m[0];if(v){if(v.paused){v.play();}else{v.pause();}}return '';})()"
+        case .next:
+            return "(function(){var b=document.querySelector('.ytp-next-button,.next-button,.skipControl__next');if(b)b.click();return '';})()"
+        case .previous:
+            return "(function(){var b=document.querySelector('.ytp-prev-button,.previous-button,.skipControl__previous');if(b){b.click();}else{var v=document.querySelector('video,audio');if(v)v.currentTime=0;}return '';})()"
+        case .toggleShuffle, .cycleRepeat:
+            return "''"   // i siti non espongono casuale/ripeti: i pulsanti sono nascosti
+        }
+    }
+
+    /// Script del browser: scorre le schede dei siti seguiti e restituisce il media in riproduzione
+    /// (o il primo trovato), più "finestra,scheda" per poterlo comandare.
+    /// Niente variabili chiamate st/nd/rd/th: in AppleScript sono suffissi riservati.
+    private var browserScript: String {
+        let sites = Self.mediaSites.map { "u contains \"\($0)\"" }.joined(separator: " or ")
+        let run = self == .safari
+            ? "do JavaScript \"\(Self.readMediaJS)\" in tb"
+            : "execute tb javascript \"\(Self.readMediaJS)\""
+        return """
+        tell application id "\(rawValue)"
+            set best to ""
+            set wi to 0
+            repeat with w in windows
+                set wi to wi + 1
+                set ti to 0
+                repeat with tb in tabs of w
+                    set ti to ti + 1
+                    try
+                        set u to URL of tb
+                        if \(sites) then
+                            set r to \(run)
+                            if r is not missing value and r is not "" then
+                                set r to r & (character id 31) & wi & "," & ti
+                                if r starts with "playing" then return r
+                                if best is "" then set best to r
+                            end if
+                        end if
+                    on error errMsg number errNum
+                        if errMsg contains "JavaScript" then error errMsg number errNum
+                    end try
+                end repeat
+            end repeat
+            return best
+        end tell
+        """
+    }
 
     var statusScript: String {
         switch self {
+        case .safari, .chrome, .brave, .edge:
+            return browserScript
         case .spotify:
             return """
             tell application id "com.spotify.client"
@@ -24,14 +98,21 @@ enum Player: String, CaseIterable {
                     end if
                     set trk to current track
                     set sep to character id 31
-                    return playState & sep & (name of trk) & sep & (artist of trk) & sep & (album of trk) & sep & ((duration of trk) / 1000) & sep & player position & sep & (artwork url of trk)
+                    set shf to "false"
+                    set rpt to "off"
+                    try
+                        if shuffling then set shf to "true"
+                        if repeating then set rpt to "all"
+                    end try
+                    return playState & sep & (name of trk) & sep & (artist of trk) & sep & (album of trk) & sep & ((duration of trk) / 1000) & sep & player position & sep & (artwork url of trk) & sep & shf & sep & rpt
             end tell
             """
         case .music:
             // Codici Apple Event grezzi: non dipendono dal dizionario di Musica.
             // Nota: niente variabili chiamate "st", "nd", "rd", "th": sono suffissi riservati (1st, 2nd...).
             // pPlS = player state, kPSP = playing, kPSp = paused, pTrk = current track,
-            // pnam = name, pArt = artist, pAlb = album, pDur = duration, pPos = player position
+            // pnam = name, pArt = artist, pAlb = album, pDur = duration, pPos = player position,
+            // pShE = shuffle enabled, pRpt = song repeat (kRpO = off, kAll = all, kRp1 = one)
             return """
             tell application id "com.apple.Music"
                 set pState to «property pPlS»
@@ -44,15 +125,34 @@ enum Player: String, CaseIterable {
                 end if
                 set trk to «property pTrk»
                 set sep to character id 31
-                return playState & sep & («property pnam» of trk) & sep & («property pArt» of trk) & sep & («property pAlb» of trk) & sep & («property pDur» of trk) & sep & «property pPos» & sep & ""
+                set shf to "false"
+                set rpt to "off"
+                try
+                    if «property pShE» then set shf to "true"
+                    set rMode to «property pRpt»
+                    if rMode is «constant eRptkAll» then
+                        set rpt to "all"
+                    else if rMode is «constant eRptkRp1» then
+                        set rpt to "one"
+                    end if
+                end try
+                return playState & sep & («property pnam» of trk) & sep & («property pArt» of trk) & sep & («property pAlb» of trk) & sep & («property pDur» of trk) & sep & «property pPos» & sep & "" & sep & shf & sep & rpt
             end tell
             """
         }
     }
 
     /// Comando di riproduzione, con codici grezzi per Musica.
-    func commandScript(_ command: NowPlayingService.Command) -> String {
+    func commandScript(_ command: NowPlayingService.Command, target: String) -> String {
         switch self {
+        case .safari, .chrome, .brave, .edge:
+            let parts = target.split(separator: ",")
+            guard parts.count == 2 else { return "" }
+            let js = Self.commandJS(command)
+            let tab = "tab \(parts[1]) of window \(parts[0])"
+            return self == .safari
+                ? "tell application id \"\(rawValue)\" to do JavaScript \"\(js)\" in \(tab)"
+                : "tell application id \"\(rawValue)\" to execute \(tab) javascript \"\(js)\""
         case .spotify:
             return "tell application id \"\(rawValue)\" to \(command.rawValue)"
         case .music:
@@ -61,6 +161,26 @@ enum Player: String, CaseIterable {
             case .playPause: code = "«event hookPlPs»"
             case .next: code = "«event hookNext»"
             case .previous: code = "«event hookPrev»"
+            case .toggleShuffle:
+                return """
+                tell application id "com.apple.Music"
+                    set «property pShE» to not «property pShE»
+                end tell
+                """
+            case .cycleRepeat:
+                // spento -> tutta la coda -> un brano -> spento, come in Musica
+                return """
+                tell application id "com.apple.Music"
+                    set rMode to «property pRpt»
+                    if rMode is «constant eRptkRpO» then
+                        set «property pRpt» to «constant eRptkAll»
+                    else if rMode is «constant eRptkAll» then
+                        set «property pRpt» to «constant eRptkRp1»
+                    else
+                        set «property pRpt» to «constant eRptkRpO»
+                    end if
+                end tell
+                """
             }
             return "tell application id \"\(rawValue)\" to \(code)"
         }
@@ -84,7 +204,12 @@ struct Track: Equatable {
     var position: Double
     var isPlaying: Bool
     var artworkURL: String
+    var target = ""          // browser: "finestra,scheda"
+    var shuffle = false
+    var repeatMode: RepeatMode = .off
     var fetchedAt = Date()
+
+    enum RepeatMode: String { case off, all, one }
 
     var id: String { "\(player.rawValue)|\(title)|\(artist)|\(album)" }
 
@@ -108,6 +233,12 @@ struct Track: Equatable {
         duration = num(f[4])
         position = num(f[5])
         artworkURL = f[6]
+        if player.isBrowser {
+            if f.count >= 8 { target = f[7] }
+        } else if f.count >= 9 {
+            shuffle = f[7].trimmingCharacters(in: .whitespacesAndNewlines) == "true"
+            repeatMode = RepeatMode(rawValue: f[8].trimmingCharacters(in: .whitespacesAndNewlines)) ?? .off
+        }
     }
 }
 
@@ -260,6 +391,9 @@ final class NowPlayingService: ObservableObject {
         case playPause = "playpause"
         case next = "next track"
         case previous = "previous track"
+        // per Spotify il testo è già il comando AppleScript; Musica usa codici grezzi
+        case toggleShuffle = "set shuffling to not shuffling"
+        case cycleRepeat = "set repeating to not repeating"
     }
 
     @Published private(set) var track: Track?
@@ -275,6 +409,9 @@ final class NowPlayingService: ObservableObject {
     private var lastPlayers: [Player] = []
     private var lastLoggedTrack = ""
     private var lastLoggedError: Int?
+    private var tick = 0
+    /// Ultimo brano visto da ciascun browser: nei turni in cui un browser non viene letto, lo si mantiene.
+    private var browserCache: [Player: Track] = [:]
     /// Messaggio mostrato nell'isola espansa quando qualcosa blocca la lettura della musica.
     @Published private(set) var permissionNote: String?
 
@@ -291,14 +428,29 @@ final class NowPlayingService: ObservableObject {
         guard !inFlight else { return }
         // Interroghiamo solo le app già aperte: un AppleScript verso un'app chiusa la farebbe partire.
         let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        let players = Player.allCases.filter { running.contains($0.rawValue) }
+        let browsersOn = UserDefaults.standard.object(forKey: "browserMedia") as? Bool ?? true
+        tick += 1
+        // I browser si leggono ogni 2 secondi (scorrere le schede costa di più),
+        // tranne quando la musica attuale viene proprio da un browser.
+        let browserTurn = tick % 2 == 0 || track?.player.isBrowser == true
+        let players = Player.allCases.filter {
+            guard running.contains($0.rawValue) else { return false }
+            switch $0 {
+            case .music: return Prefs.bool("src.music", true)
+            case .spotify: return Prefs.bool("src.spotify", true)
+            default: return browsersOn && browserTurn
+            }
+        }
         if players != lastPlayers {
             lastPlayers = players
             Log.write("app musicali aperte: \(players.map(\.rawValue))")
         }
+        if !browsersOn { browserCache.removeAll() }
         guard !players.isEmpty else {
-            apply(nil)
-            if permissionNote != nil { permissionNote = nil }
+            // turno senza letture: se un browser aperto aveva un brano, lo si mantiene
+            let cached = browserCache.filter { running.contains($0.key.rawValue) }.map(\.value)
+            apply(cached.first(where: \.isPlaying) ?? cached.first)
+            if cached.isEmpty, permissionNote != nil { permissionNote = nil }
             return
         }
 
@@ -334,18 +486,29 @@ final class NowPlayingService: ObservableObject {
                 let r = await ScriptRunner.shared.run(p.statusScript)
                 if let code = r.errorCode {
                     if code == -1743 { permission[p] = -1743 }
+                    if p.isBrowser, (r.errorMessage ?? "").contains("JavaScript") {
+                        note = p == .safari
+                            ? "Safari: attiva Sviluppo › Consenti JavaScript dagli Apple Event"
+                            : "\(p.displayName): attiva Visualizza › Sviluppatore › Consenti JavaScript dagli Apple Event"
+                    }
                     if code != -1728 && code != lastLoggedError {
                         lastLoggedError = code
                         Log.write("errore AppleScript \(code) da \(p.rawValue): \(r.errorMessage ?? "")")
                     }
                 }
+                if p.isBrowser { browserCache[p] = nil }
                 if let s = r.text, let t = Track(player: p, raw: s) {
+                    if p.isBrowser { browserCache[p] = t }
                     found.append(t)
                     if t.id != lastLoggedTrack {
                         lastLoggedTrack = t.id
                         Log.write("brano letto da \(p.rawValue): \(t.title) – \(t.artist) (\(t.isPlaying ? "in riproduzione" : "in pausa"))")
                     }
                 }
+            }
+            // browser non letti in questo turno: si tiene l'ultimo valore
+            for (p, t) in browserCache where !players.contains(p) && running.contains(p.rawValue) && browsersOn {
+                found.append(t)
             }
             let denied = players.contains { permission[$0] == -1743 }
             if automationDenied != denied { automationDenied = denied }
@@ -376,8 +539,22 @@ final class NowPlayingService: ObservableObject {
             t.isPlaying.toggle()
             track = t
         }
+        if var t = track, command == .toggleShuffle || command == .cycleRepeat { // feedback immediato
+            if command == .toggleShuffle {
+                t.shuffle.toggle()
+            } else {
+                switch t.repeatMode {
+                case .off: t.repeatMode = .all
+                case .all: t.repeatMode = t.player == .music ? .one : .off   // Spotify non ha "un brano" via AppleScript
+                case .one: t.repeatMode = .off
+                }
+            }
+            track = t
+        }
         Task {
-            let r = await ScriptRunner.shared.run(p.commandScript(command))
+            let script = p.commandScript(command, target: track?.target ?? "")
+            guard !script.isEmpty else { return }
+            let r = await ScriptRunner.shared.run(script)
             if let code = r.errorCode { Log.write("errore comando \(command.rawValue) su \(p.rawValue): \(code) \(r.errorMessage ?? "")") }
             try? await Task.sleep(for: .milliseconds(200))
             poll()
@@ -402,19 +579,18 @@ final class NowPlayingService: ObservableObject {
         let key = t.id
         Task {
             var img: NSImage?
-            switch t.player {
-            case .spotify:
-                if let url = URL(string: t.artworkURL),
-                   let result = try? await URLSession.shared.data(from: url) {
-                    img = NSImage(data: result.0)
-                }
-            case .music:
+            if t.player == .music {
                 let r = await ScriptRunner.shared.run(Player.musicArtworkScript)
                 if let d = r.data, !d.isEmpty { img = NSImage(data: d) }
+            } else if let url = URL(string: t.artworkURL), url.scheme == "https",
+                      let result = try? await URLSession.shared.data(from: url) {
+                img = NSImage(data: result.0)
             }
             if artworkKey == key {
                 artwork = img
-                accent = img?.accentColor.map { Color(nsColor: $0) } ?? .white
+                accent = Prefs.bool("accentFromArtwork", true)
+                    ? (img?.accentColor.map { Color(nsColor: $0) } ?? .white)
+                    : .white
             }
         }
     }
