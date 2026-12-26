@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP="build.noindex/Nesos.app"
+OUT="${NESOS_BUILD_DIR:-$HOME/Library/Caches/Nesos/build.noindex}"
+APP="$OUT/Nesos.app"
 [ -d "$APP" ] || ./build.sh
 
 pkill -x Nesos 2>/dev/null || true

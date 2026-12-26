@@ -58,7 +58,7 @@ Serve Xcode o i Command Line Tools (`xcode-select --install`).
 
 ```bash
 cd Nesos
-./build.sh      # crea build.noindex/Nesos.app (Spotlight non la vede)
+./build.sh      # crea ~/Library/Caches/Nesos/build.noindex/Nesos.app (fuori da iCloud e da Spotlight)
 ./install.sh    # la copia in /Applications e la riapre
 ```
 

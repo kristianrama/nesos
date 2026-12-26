@@ -7,7 +7,9 @@ cd "$(dirname "$0")"
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/Nesos"
 
-OUT="build.noindex"
+# La build va fuori dalla Scrivania: se Scrivania e Documenti sono su iCloud, iCloud riattacca
+# attributi ai file mentre li firmiamo e codesign si rifiuta ("detritus not allowed").
+OUT="${NESOS_BUILD_DIR:-$HOME/Library/Caches/Nesos/build.noindex}"
 APP="$OUT/Nesos.app"
 rm -rf "$APP"
 mkdir -p "$OUT" && touch "$OUT/.metadata_never_index"

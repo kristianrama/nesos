@@ -18,15 +18,16 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 ./build.sh
-rm -f build.noindex/Nesos.zip build.noindex/Nesos.zip.sha256
-ditto -c -k --keepParent build.noindex/Nesos.app build.noindex/Nesos.zip
-shasum -a 256 build.noindex/Nesos.zip | awk '{print $1}' > build.noindex/Nesos.zip.sha256
-echo "Nesos.zip: $(du -h build.noindex/Nesos.zip | cut -f1), SHA-256 $(cat build.noindex/Nesos.zip.sha256)"
+OUT="${NESOS_BUILD_DIR:-$HOME/Library/Caches/Nesos/build.noindex}"
+rm -f "$OUT"/Nesos.zip "$OUT"/Nesos.zip.sha256
+ditto -c -k --keepParent "$OUT"/Nesos.app "$OUT"/Nesos.zip
+shasum -a 256 "$OUT"/Nesos.zip | awk '{print $1}' > "$OUT"/Nesos.zip.sha256
+echo "Nesos.zip: $(du -h "$OUT"/Nesos.zip | cut -f1), SHA-256 $(cat "$OUT"/Nesos.zip.sha256)"
 
 read -r -p "Pubblico $TAG su GitHub? [s/N] " OK
 [ "$OK" = "s" ] || { echo "Annullato."; exit 0; }
 
 git tag "$TAG"
 git push origin "$TAG"
-gh release create "$TAG" build.noindex/Nesos.zip build.noindex/Nesos.zip.sha256 --title "Nesos $VER" --generate-notes
+gh release create "$TAG" "$OUT"/Nesos.zip "$OUT"/Nesos.zip.sha256 --title "Nesos $VER" --generate-notes
 echo "Release $TAG pubblicata."
