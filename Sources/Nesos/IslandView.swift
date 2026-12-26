@@ -13,8 +13,8 @@ struct IslandView: View {
         let glass = mode == .expanded
         let notchH = model.notchSize.height
         let h = max(model.size.height, 1)
-        let solidEnd = min(1, (notchH + 18) / h)
-        let fadeEnd = max(solidEnd + 0.05, 0.5)   // da metà in giù solo vetro
+        let solidEnd = min(1, (notchH + 40) / h)
+        let fadeEnd = max(solidEnd + 0.12, 0.64)   // sotto, solo vetro
         let glassTint = min(0.5, max(0, UserDefaults.standard.object(forKey: "glassTint") as? Double ?? 0.22))
 
         ZStack(alignment: .top) {
